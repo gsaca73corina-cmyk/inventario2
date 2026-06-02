@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Estadísticas - ModaStock</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<script src="assets/layout.js"></script>
+<script>renderLayout('Estadísticas', 'Análisis de rentabilidad e inventario', 'estadisticas');</script>
+
+<script src="assets/app.js"></script>
+<script>
+document.querySelector('.content').insertAdjacentHTML('beforeend', `
+<div class="stats-grid" style="margin-bottom:24px" id="statsTop"></div>
+
+<div class="grid-2" style="margin-bottom:20px">
+    <div class="card">
+        <div class="card-header"><span class="card-title">📈 Evolución mensual (6 meses)</span></div>
+        <div class="card-body"><div class="chart-container"><canvas id="chartEv"></canvas></div></div>
+    </div>
+    <div class="card">
+        <div class="card-header"><span class="card-title">🏷 Margen por categoría</span></div>
+        <div class="card-body"><div class="chart-container"><canvas id="chartRent"></canvas></div></div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card" id="cardTopValor"></div>
+    <div class="card" id="cardTopMovidos"></div>
+</div>
+
+<div class="card" style="margin-top:20px" id="cardCategorias"></div>
+`);
+
+(function () {
+    const prods = getProductos();
+    const movs  = getMovimientos();
+    const cats  = getCategorias();
+
+    const inversion = prods.reduce((s, p) => s + p.stock * p.costo, 0);
+    const venta     = prods.reduce((s, p) => s + p.stock * p.precio, 0);
+    const ganancia  = venta - inversion;
+    const margenG   = inversion > 0 ? (ganancia / inversion * 100) : 0;
+
+    document.getElementById('statsTop').innerHTML = `
+        <div class="stat-card"><div class="stat-icon purple">💼</div><div class="stat-info"><div class="stat-value">Bs. ${fmtNum(inversion)}</div><div class="stat-label">Inversión en stock</div></div></div>
+        <div class="stat-card"><div class="stat-icon blue">🏷</div><div class="stat-info"><div class="stat-value">Bs. ${fmtNum(venta)}</div><div class="stat-label">Valor de venta total</div></div></div>
+        <div class="stat-card"><div class="stat-icon green">💰</div><div class="stat-info"><div class="stat-value">Bs. ${fmtNum(ganancia)}</div><div class="stat-label">Ganancia potencial</div></div></div>
+        <div class="stat-card"><div class="stat-icon orange">📊</div><div class="stat-info"><div class="stat-value">${fmtNum(margenG, 1)}%</div><div class="stat-label">Margen global</div></div></div>
+    `;
+
+    Chart.defaults.font.family = 'Segoe UI, system-ui, sans-serif';
+    Chart.defaults.color = '#6B7280';
+
+    // Evolución 6 meses
+    const months = [], ent6 = [], sal6 = [];
+    for (let i = 5; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(1); d.setMonth(d.getMonth() - i);
+        const ym = d.toISOString().slice(0, 7);
+        months.push(d.toLocaleDateString('es-BO', { month: 'short', year: 'numeric' }));
+        const mm = movs.filter(m => m.created_at.startsWith(ym));
+        ent6.push(mm.filter(m => m.tipo === 'entrada').reduce((s, m) => s + m.cantidad, 0));
+        sal6.push(mm.filter(m => m.tipo === 'salida').reduce((s, m) => s + m.cantidad, 0));
+    }
+    new Chart(document.getElementById('chartEv'), {
+        type: 'line',
+        data: {
+            labels: months,
+            datasets: [
+                { label: 'Entradas', data: ent6, borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,0.1)', fill: true, tension: 0.4, pointRadius: 5 },
+                { label: 'Salidas',  data: sal6, borderColor: '#EF4444', backgroundColor: 'rgba(239,68,68,0.1)',  fill: true, tension: 0.4, pointRadius: 5 }
+            ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true, grid: { color: '#F3F4F6' } }, x: { grid: { display: false } } } }
+    });
+
+    // Margen por categoría
+    const catData = cats.map(c => {
+        const cp = prods.filter(p => p.categoria_id === c.id);
+        const margins = cp.filter(p => p.costo > 0).map(p => (p.precio - p.costo) / p.costo * 100);
+        return { nombre: c.nombre, margen: margins.length ? margins.reduce((s, v) => s + v, 0) / margins.length : 0 };
+    });
+    new Chart(document.getElementById('chartRent'), {
+        type: 'bar',
+        data: {
+            labels: catData.map(c => c.nombre),
+            datasets: [{ label: 'Margen %', data: catData.map(c => c.margen.toFixed(1)), backgroundColor: ['#6C3FC5', '#F472B6', '#10B981', '#F59E0B', '#3B82F6'], borderRadius: 8 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: '#F3F4F6' }, ticks: { callback: v => v + '%' } }, x: { grid: { display: false } } } }
+    });
+
+    // Top 10 por valor
+    const topValor = [...prods].sort((a, b) => (b.stock * b.precio) - (a.stock * a.precio)).slice(0, 10);
+    document.getElementById('cardTopValor').innerHTML = `
+        <div class="card-header"><span class="card-title">💎 Top 10 por valor de stock</span></div>
+        <div class="table-wrapper"><table>
+            <thead><tr><th>Producto</th><th>Stock</th><th>Costo</th><th>Valor venta</th><th>Margen</th></tr></thead>
+            <tbody>${topValor.map(p => {
+                const m = p.costo > 0 ? ((p.precio - p.costo) / p.costo * 100) : 0;
+                return `<tr>
+                    <td><div class="product-name">${p.nombre}</div><div class="product-code">${p.codigo}</div></td>
+                    <td>${p.stock}</td>
+                    <td>Bs. ${fmtNum(p.stock * p.costo)}</td>
+                    <td><strong>Bs. ${fmtNum(p.stock * p.precio)}</strong></td>
+                    <td class="profit-cell ${m >= 0 ? 'positive' : 'negative'}">${fmtNum(m, 1)}%</td>
+                </tr>`;
+            }).join('')}</tbody>
+        </table></div>`;
+
+    // Top movidos 30 días
+    const hace30 = new Date(); hace30.setDate(hace30.getDate() - 30);
+    const movs30 = movs.filter(m => new Date(m.created_at) >= hace30);
+    const movMap = {};
+    movs30.forEach(m => {
+        if (!movMap[m.producto_id]) movMap[m.producto_id] = { entradas: 0, salidas: 0 };
+        if (m.tipo === 'entrada') movMap[m.producto_id].entradas += m.cantidad;
+        if (m.tipo === 'salida')  movMap[m.producto_id].salidas  += m.cantidad;
+    });
+    const topMovidos = Object.entries(movMap)
+        .map(([id, v]) => ({ ...v, prod: prods.find(p => p.id === parseInt(id)) }))
+        .filter(x => x.prod)
+        .sort((a, b) => b.salidas - a.salidas)
+        .slice(0, 10);
+
+    document.getElementById('cardTopMovidos').innerHTML = `
+        <div class="card-header"><span class="card-title">🔥 Más movidos (30 días)</span></div>` +
+        (topMovidos.length === 0
+            ? '<div class="empty-state"><div class="empty-icon">📊</div><p>Sin movimientos en 30 días</p></div>'
+            : `<div class="table-wrapper"><table>
+                <thead><tr><th>Producto</th><th>Entradas</th><th>Salidas</th><th>Total</th></tr></thead>
+                <tbody>${topMovidos.map(x => {
+                    const total = x.entradas + x.salidas;
+                    return `<tr>
+                        <td><div class="product-name">${x.prod.nombre}</div><div class="product-code">${x.prod.codigo}</div></td>
+                        <td><span class="badge badge-success">+${x.entradas}</span></td>
+                        <td><span class="badge badge-danger">-${x.salidas}</span></td>
+                        <td><div class="stock-bar">
+                            <div class="stock-progress"><div class="stock-fill high" style="width:${Math.min(100, total * 5)}%"></div></div>
+                            <small>${total}</small>
+                        </div></td>
+                    </tr>`;
+                }).join('')}</tbody>
+            </table></div>`);
+
+    // Análisis por categoría
+    const catAnalisis = cats.map(c => {
+        const cp = prods.filter(p => p.categoria_id === c.id);
+        const costoT = cp.reduce((s, p) => s + p.stock * p.costo, 0);
+        const ventaT = cp.reduce((s, p) => s + p.stock * p.precio, 0);
+        const margins = cp.filter(p => p.costo > 0).map(p => (p.precio - p.costo) / p.costo * 100);
+        const mp = margins.length ? margins.reduce((s, v) => s + v, 0) / margins.length : 0;
+        return { nombre: c.nombre, productos: cp.length, costoT, ventaT, gananciaT: ventaT - costoT, mp };
+    });
+    document.getElementById('cardCategorias').innerHTML = `
+        <div class="card-header"><span class="card-title">📊 Análisis por categoría</span></div>
+        <div class="table-wrapper"><table>
+            <thead><tr><th>Categoría</th><th>Productos</th><th>Inversión</th><th>Valor venta</th><th>Ganancia pot.</th><th>Margen prom.</th></tr></thead>
+            <tbody>${catAnalisis.map(c => `<tr>
+                <td><span class="badge badge-purple">${c.nombre}</span></td>
+                <td>${c.productos}</td>
+                <td>Bs. ${fmtNum(c.costoT)}</td>
+                <td>Bs. ${fmtNum(c.ventaT)}</td>
+                <td class="profit-cell ${c.gananciaT >= 0 ? 'positive' : 'negative'}">Bs. ${fmtNum(c.gananciaT)}</td>
+                <td class="profit-cell ${c.mp >= 0 ? 'positive' : 'negative'}">${fmtNum(c.mp, 1)}%</td>
+            </tr>`).join('')}</tbody>
+        </table></div>`;
+})();
+</script>
+</body>
+</html>

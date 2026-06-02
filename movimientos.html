@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Movimientos - ModaStock</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/layout.js"></script>
+<script>renderLayout('Movimientos', 'Historial de entradas, salidas y ajustes', 'movimientos');</script>
+
+<script src="assets/app.js"></script>
+<script>
+document.querySelector('.content').insertAdjacentHTML('beforeend', `
+<div class="card" style="margin-bottom:20px">
+    <div class="card-body">
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label">Producto</label>
+                <select id="fProd" class="form-control">
+                    <option value="">Todos los productos</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Tipo</label>
+                <select id="fTipo" class="form-control">
+                    <option value="">Todos</option>
+                    <option value="entrada">Entradas</option>
+                    <option value="salida">Salidas</option>
+                    <option value="ajuste">Ajustes</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Desde</label>
+                <input type="date" id="fDesde" class="form-control">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Hasta</label>
+                <input type="date" id="fHasta" class="form-control">
+            </div>
+        </div>
+        <div style="display:flex;gap:10px">
+            <button id="btnFiltrar" class="btn btn-primary">🔍 Filtrar</button>
+            <button id="btnLimpiar" class="btn btn-outline">Limpiar</button>
+        </div>
+    </div>
+</div>
+
+<div class="stats-grid" style="margin-bottom:20px" id="statsMovs"></div>
+
+<div class="card">
+    <div class="card-header">
+        <span class="card-title">🔄 Historial</span>
+        <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="searchMov" class="form-control" placeholder="Buscar...">
+        </div>
+    </div>
+    <div class="table-wrapper">
+        <table id="tablaMov">
+            <thead>
+                <tr><th>#</th><th>Producto</th><th>Tipo</th><th>Cantidad</th><th>Costo unit.</th><th>Precio unit.</th><th>Motivo</th><th>Fecha</th></tr>
+            </thead>
+            <tbody id="tbodyMov"></tbody>
+        </table>
+    </div>
+</div>
+`);
+
+(function () {
+    const prods = getProductos();
+    const sel   = document.getElementById('fProd');
+    prods.forEach(p => {
+        const o = document.createElement('option');
+        o.value = p.id;
+        o.textContent = p.nombre + ' (' + p.codigo + ')';
+        sel.appendChild(o);
+    });
+
+    // default dates
+    const now   = new Date();
+    const y     = now.getFullYear(), m = String(now.getMonth() + 1).padStart(2, '0');
+    document.getElementById('fDesde').value = `${y}-${m}-01`;
+    document.getElementById('fHasta').value = now.toISOString().split('T')[0];
+
+    const bc = { entrada: 'badge-success', salida: 'badge-danger', ajuste: 'badge-info' };
+    const ic = { entrada: '⬆', salida: '⬇', ajuste: '🔧' };
+
+    function render() {
+        const prodId = parseInt(sel.value) || 0;
+        const tipo   = document.getElementById('fTipo').value;
+        const desde  = document.getElementById('fDesde').value;
+        const hasta  = document.getElementById('fHasta').value;
+
+        let movs = getMovimientos();
+        if (desde) movs = movs.filter(m => m.created_at >= desde);
+        if (hasta) movs = movs.filter(m => m.created_at.split('T')[0] <= hasta);
+        if (tipo)  movs = movs.filter(m => m.tipo === tipo);
+        if (prodId) movs = movs.filter(m => m.producto_id === prodId);
+        movs = movs.slice(0, 200);
+
+        // stats
+        const totalEnt  = movs.filter(m => m.tipo === 'entrada').reduce((s, m) => s + m.cantidad, 0);
+        const totalSal  = movs.filter(m => m.tipo === 'salida').reduce((s, m) => s + m.cantidad, 0);
+        const costoEnt  = movs.filter(m => m.tipo === 'entrada').reduce((s, m) => s + m.cantidad * (m.costo_unitario || 0), 0);
+        const valorSal  = movs.filter(m => m.tipo === 'salida').reduce((s, m) => s + m.cantidad * (m.precio_unitario || 0), 0);
+
+        document.getElementById('statsMovs').innerHTML = `
+            <div class="stat-card"><div class="stat-icon blue">📋</div><div class="stat-info"><div class="stat-value">${fmtNum(movs.length)}</div><div class="stat-label">Total movimientos</div></div></div>
+            <div class="stat-card"><div class="stat-icon green">⬆</div><div class="stat-info"><div class="stat-value">${fmtNum(totalEnt)}</div><div class="stat-label">Unidades ingresadas</div><div class="stat-change up">Bs. ${fmtNum(costoEnt, 2)} en costo</div></div></div>
+            <div class="stat-card"><div class="stat-icon red">⬇</div><div class="stat-info"><div class="stat-value">${fmtNum(totalSal)}</div><div class="stat-label">Unidades salidas</div><div class="stat-change up">Bs. ${fmtNum(valorSal, 2)} en ventas</div></div></div>
+        `;
+
+        const tbody = document.getElementById('tbodyMov');
+        if (movs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">📋</div><p>No hay movimientos en este período</p></div></td></tr>';
+        } else {
+            tbody.innerHTML = movs.map(m => {
+                const p = prods.find(x => x.id === m.producto_id) || {};
+                return `<tr>
+                    <td style="color:var(--gray);font-size:0.78rem">#${m.id}</td>
+                    <td><div class="product-name">${p.nombre || '—'}</div><div class="product-code">${p.codigo || ''}</div></td>
+                    <td><span class="badge ${bc[m.tipo]}">${ic[m.tipo]} ${m.tipo.charAt(0).toUpperCase() + m.tipo.slice(1)}</span></td>
+                    <td><strong>${m.tipo === 'salida' ? '-' : '+'}${m.cantidad}</strong></td>
+                    <td>${m.costo_unitario ? 'Bs. ' + fmtNum(m.costo_unitario, 2) : '-'}</td>
+                    <td>${m.precio_unitario ? 'Bs. ' + fmtNum(m.precio_unitario, 2) : '-'}</td>
+                    <td style="font-size:0.82rem;color:var(--gray)">${m.motivo || '-'}</td>
+                    <td style="font-size:0.78rem;color:var(--gray);white-space:nowrap">${fmtDate(m.created_at)}</td>
+                </tr>`;
+            }).join('');
+        }
+        filterTable('searchMov', 'tablaMov');
+    }
+
+    document.getElementById('btnFiltrar').addEventListener('click', render);
+    document.getElementById('btnLimpiar').addEventListener('click', () => {
+        sel.value = '';
+        document.getElementById('fTipo').value = '';
+        const now = new Date(), y = now.getFullYear(), m = String(now.getMonth()+1).padStart(2,'0');
+        document.getElementById('fDesde').value = `${y}-${m}-01`;
+        document.getElementById('fHasta').value = now.toISOString().split('T')[0];
+        render();
+    });
+
+    render();
+})();
+</script>
+</body>
+</html>

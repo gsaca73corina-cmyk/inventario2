@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Productos - ModaStock</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/layout.js"></script>
+<script>renderLayout('Productos', '', 'productos');</script>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modalProducto">
+    <div class="modal">
+        <div class="modal-header">
+            <span class="modal-title" id="modalTitulo">Nuevo producto</span>
+            <button class="modal-close" onclick="closeModal('modalProducto')">✕</button>
+        </div>
+        <form id="formProducto">
+            <div class="modal-body">
+                <input type="hidden" id="fId">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Código <span>*</span></label>
+                        <input type="text" id="fCodigo" class="form-control" required placeholder="CAM-001">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Nombre <span>*</span></label>
+                        <input type="text" id="fNombre" class="form-control" required placeholder="Camiseta básica">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Categoría</label>
+                        <select id="fCategoria" class="form-control"></select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Talla</label>
+                        <select id="fTalla" class="form-control">
+                            <option value="">Sin talla</option>
+                            ${['XS','S','M','L','XL','XXL','28','30','32','34','36','38','40','42'].map(t => `<option>${t}</option>`).join('')}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Color</label>
+                        <input type="text" id="fColor" class="form-control" placeholder="Negro, Blanco...">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Stock mínimo</label>
+                        <input type="number" id="fStockMin" class="form-control" min="0" value="5">
+                        <div class="form-hint">Alerta cuando baje de este número</div>
+                    </div>
+                </div>
+                <div class="form-row-3">
+                    <div class="form-group">
+                        <label class="form-label">Costo <span>*</span></label>
+                        <input type="number" id="fCosto" class="form-control" step="0.01" min="0" required placeholder="0.00">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Precio venta <span>*</span></label>
+                        <input type="number" id="fPrecio" class="form-control" step="0.01" min="0" required placeholder="0.00">
+                    </div>
+                    <div class="form-group" id="stockInicialGroup">
+                        <label class="form-label">Stock inicial</label>
+                        <input type="number" id="fStock" class="form-control" min="0" value="0">
+                    </div>
+                </div>
+                <div id="margenPreview" style="display:none" class="alert alert-info">
+                    Margen: <strong id="margenVal">0%</strong> — Ganancia por unidad: <strong id="gananciaVal">Bs. 0</strong>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modalProducto')">Cancelar</button>
+                <button type="submit" class="btn btn-primary">💾 Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+(function () {
+    const cats = getCategorias();
+    const selCat = document.getElementById('fCategoria');
+    selCat.innerHTML = '<option value="">Sin categoría</option>' + cats.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+
+    // render table
+    function renderTabla(filtro) {
+        let prods = getProductos();
+        if (filtro === 'bajo') prods = prods.filter(p => p.stock <= p.stock_minimo);
+        if (filtro === 'sin')  prods = prods.filter(p => p.stock === 0);
+
+        const params = new URLSearchParams(location.search);
+        const f = params.get('filtro') || '';
+        document.getElementById('btnTodos').className = 'btn btn-sm ' + (!f ? 'btn-primary' : 'btn-outline');
+        document.getElementById('btnBajo').className  = 'btn btn-sm ' + (f === 'bajo' ? 'btn-warning' : 'btn-outline');
+        document.getElementById('btnSin').className   = 'btn btn-sm ' + (f === 'sin'  ? 'btn-danger'  : 'btn-outline');
+
+        const tbody = document.querySelector('#tablaProductos tbody');
+        if (prods.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">👕</div><p>No hay productos. ¡Agrega el primero!</p></div></td></tr>';
+            return;
+        }
+        tbody.innerHTML = prods.map(p => {
+            const catNombre = cats.find(c => c.id === p.categoria_id)?.nombre || 'Sin categoría';
+            const margen = p.costo > 0 ? ((p.precio - p.costo) / p.costo * 100) : 0;
+            const pct = p.stock_minimo > 0 ? Math.min(100, (p.stock / (p.stock_minimo * 3)) * 100) : 100;
+            const cls = p.stock === 0 ? 'low' : (p.stock <= p.stock_minimo ? 'medium' : 'high');
+            const bdg = p.stock === 0 ? 'badge-danger' : (p.stock <= p.stock_minimo ? 'badge-warning' : 'badge-success');
+            return `<tr>
+                <td data-label="Producto">
+                    <div class="product-cell">
+                        <div class="product-thumb">👕</div>
+                        <div><div class="product-name">${p.nombre}</div><div class="product-code">${p.codigo}</div></div>
+                    </div>
+                </td>
+                <td data-label="Categoría"><span class="badge badge-purple">${catNombre}</span></td>
+                <td data-label="Talla/Color">
+                    ${p.talla ? `<span class="badge badge-info">${p.talla}</span>` : ''}
+                    ${p.color ? `<small style="color:var(--gray)"> ${p.color}</small>` : ''}
+                </td>
+                <td data-label="Costo">Bs. ${fmtNum(p.costo, 2)}</td>
+                <td data-label="Precio"><strong>Bs. ${fmtNum(p.precio, 2)}</strong></td>
+                <td data-label="Margen" class="profit-cell ${margen >= 0 ? 'positive' : 'negative'}">${fmtNum(margen, 1)}%</td>
+                <td data-label="Stock">
+                    <div class="stock-bar">
+                        <div class="stock-progress"><div class="stock-fill ${cls}" style="width:${pct}%"></div></div>
+                        <span class="badge ${bdg}">${p.stock}</span>
+                    </div>
+                </td>
+                <td data-label="Acciones">
+                    <div style="display:flex;gap:6px">
+                        <button onclick="editarProducto(${p.id})" class="btn btn-sm btn-outline">✏</button>
+                        <a href="inventario.html?producto=${p.id}" class="btn btn-sm btn-outline">📦</a>
+                        <button onclick="confirmDelete(${p.id},'${p.nombre.replace(/'/g, "\\'")}')" class="btn btn-sm btn-danger">🗑</button>
+                    </div>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    const params = new URLSearchParams(location.search);
+    renderTabla(params.get('filtro') || '');
+    filterTable('searchInput', 'tablaProductos');
+
+    // margen preview
+    const fCosto  = document.getElementById('fCosto');
+    const fPrecio = document.getElementById('fPrecio');
+    function calcMargen() {
+        const c = parseFloat(fCosto.value) || 0, p = parseFloat(fPrecio.value) || 0;
+        const preview = document.getElementById('margenPreview');
+        if (c > 0 && p > 0) {
+            const m = ((p - c) / c * 100).toFixed(1);
+            document.getElementById('margenVal').textContent = m + '%';
+            document.getElementById('gananciaVal').textContent = 'Bs. ' + (p - c).toFixed(2);
+            preview.style.display = 'flex';
+            preview.className = 'alert ' + (m >= 0 ? 'alert-success' : 'alert-danger');
+        } else { preview.style.display = 'none'; }
+    }
+    fCosto.addEventListener('input', calcMargen);
+    fPrecio.addEventListener('input', calcMargen);
+
+    // form submit
+    document.getElementById('formProducto').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const id = parseInt(document.getElementById('fId').value) || 0;
+        const p = {
+            id: id || undefined,
+            codigo:       document.getElementById('fCodigo').value.trim(),
+            nombre:       document.getElementById('fNombre').value.trim(),
+            categoria_id: parseInt(document.getElementById('fCategoria').value) || null,
+            talla:        document.getElementById('fTalla').value,
+            color:        document.getElementById('fColor').value.trim(),
+            costo:        parseFloat(document.getElementById('fCosto').value),
+            precio:       parseFloat(document.getElementById('fPrecio').value),
+            stock_minimo: parseInt(document.getElementById('fStockMin').value) || 0,
+        };
+        if (!id) p.stock = parseInt(document.getElementById('fStock').value) || 0;
+        const newId = saveProducto(p);
+        if (!id && p.stock > 0) {
+            registrarMovimiento({ producto_id: newId, tipo: 'entrada', cantidad: p.stock, motivo: 'Stock inicial' });
+        }
+        showToast(id ? 'Producto actualizado' : 'Producto creado', 'success');
+        closeModal('modalProducto');
+        setTimeout(() => location.reload(), 500);
+    });
+
+    window.editarProducto = function (id) {
+        const p = getProductos().find(x => x.id === id);
+        if (!p) return;
+        document.getElementById('fId').value       = p.id;
+        document.getElementById('fCodigo').value   = p.codigo;
+        document.getElementById('fNombre').value   = p.nombre;
+        document.getElementById('fCategoria').value= p.categoria_id || '';
+        document.getElementById('fTalla').value    = p.talla || '';
+        document.getElementById('fColor').value    = p.color || '';
+        document.getElementById('fCosto').value    = p.costo;
+        document.getElementById('fPrecio').value   = p.precio;
+        document.getElementById('fStockMin').value = p.stock_minimo;
+        document.getElementById('stockInicialGroup').style.display = 'none';
+        document.getElementById('modalTitulo').textContent = 'Editar producto';
+        calcMargen();
+        openModal('modalProducto');
+    };
+
+    window.nuevoProducto = function () {
+        document.getElementById('formProducto').reset();
+        document.getElementById('fId').value = '';
+        document.getElementById('fStockMin').value = 5;
+        document.getElementById('stockInicialGroup').style.display = '';
+        document.getElementById('modalTitulo').textContent = 'Nuevo producto';
+        document.getElementById('margenPreview').style.display = 'none';
+        openModal('modalProducto');
+    };
+})();
+</script>
+
+<!-- page content injected after layout, so we use a placeholder approach -->
+<script>
+// inject toolbar + table into .content
+document.querySelector('.content').insertAdjacentHTML('beforeend', `
+<div class="card">
+    <div class="card-header">
+        <span class="card-title">👕 Catálogo de Productos</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <div style="display:flex;gap:6px">
+                <a id="btnTodos" href="productos.html" class="btn btn-sm btn-primary">Todos</a>
+                <a id="btnBajo"  href="productos.html?filtro=bajo" class="btn btn-sm btn-outline">Stock bajo</a>
+                <a id="btnSin"   href="productos.html?filtro=sin"  class="btn btn-sm btn-outline">Sin stock</a>
+            </div>
+            <div class="search-box">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="searchInput" class="form-control" placeholder="Buscar...">
+            </div>
+            <button class="btn btn-primary" onclick="nuevoProducto()">
+                <span>➕</span> <span>Nuevo producto</span>
+            </button>
+        </div>
+    </div>
+    <div class="table-wrapper">
+        <table id="tablaProductos" class="table-responsive-cards">
+            <thead>
+                <tr>
+                    <th>Producto</th><th>Categoría</th><th>Talla/Color</th>
+                    <th>Costo</th><th>Precio</th><th>Margen</th><th>Stock</th><th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+`);
+</script>
+</body>
+</html>

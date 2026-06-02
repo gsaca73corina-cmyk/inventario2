@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stock - ModaStock</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/layout.js"></script>
+<script>renderLayout('Control de Stock', 'Entradas, salidas y ajustes', 'inventario');</script>
+
+<script src="assets/app.js"></script>
+<script>
+document.querySelector('.content').insertAdjacentHTML('beforeend', `
+<div class="card" style="margin-bottom:20px">
+    <div class="card-header"><span class="card-title">📦 Registrar Movimiento</span></div>
+    <div class="card-body">
+        <div class="form-row-3">
+            <div class="form-group">
+                <label class="form-label">Producto <span>*</span></label>
+                <select id="selProd" class="form-control" required>
+                    <option value="">Seleccionar producto...</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Tipo <span>*</span></label>
+                <select id="selTipo" class="form-control" required>
+                    <option value="entrada">Entrada (compra/recepción)</option>
+                    <option value="salida">Salida (venta/pérdida)</option>
+                    <option value="ajuste">Ajuste (corrección de stock)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label" id="lblCant">Cantidad <span>*</span></label>
+                <input type="number" id="inpCant" class="form-control" min="1" required placeholder="0">
+                <div class="form-hint" id="hintCant">Unidades a ingresar</div>
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label">Motivo / Observación</label>
+                <input type="text" id="inpMotivo" class="form-control" placeholder="Ej: Compra proveedor, Venta mostrador...">
+            </div>
+            <div class="form-group" style="display:flex;align-items:flex-end">
+                <button id="btnRegistrar" class="btn btn-primary" style="width:100%">💾 Registrar movimiento</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <span class="card-title">📋 Estado del Stock</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a id="btnTodos" href="inventario.html" class="btn btn-sm btn-primary">Todos</a>
+            <a id="btnBajo"  href="inventario.html?filtro=bajo" class="btn btn-sm btn-outline">Stock bajo</a>
+            <a id="btnSin"   href="inventario.html?filtro=sin"  class="btn btn-sm btn-outline">Sin stock</a>
+            <div class="search-box">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="searchStock" class="form-control" placeholder="Buscar...">
+            </div>
+        </div>
+    </div>
+    <div class="table-wrapper">
+        <table id="tablaStock">
+            <thead>
+                <tr><th>Producto</th><th>Categoría</th><th>Costo</th><th>Precio</th><th>Stock</th><th>Mínimo</th><th>Valor stock</th><th>Estado</th></tr>
+            </thead>
+            <tbody id="tbodyStock"></tbody>
+        </table>
+    </div>
+</div>
+`);
+
+(function () {
+    const params  = new URLSearchParams(location.search);
+    const filtro  = params.get('filtro') || '';
+    const prodFil = parseInt(params.get('producto')) || 0;
+    const cats    = getCategorias();
+
+    // filter buttons
+    document.getElementById('btnTodos').className = 'btn btn-sm ' + (!filtro && !prodFil ? 'btn-primary' : 'btn-outline');
+    document.getElementById('btnBajo').className  = 'btn btn-sm ' + (filtro === 'bajo' ? 'btn-warning' : 'btn-outline');
+    document.getElementById('btnSin').className   = 'btn btn-sm ' + (filtro === 'sin'  ? 'btn-danger'  : 'btn-outline');
+
+    // populate product select
+    const allProds = getProductos();
+    const sel = document.getElementById('selProd');
+    allProds.forEach(p => {
+        const o = document.createElement('option');
+        o.value = p.id;
+        o.dataset.stock = p.stock;
+        o.textContent = `${p.nombre} (${p.codigo}) - Stock: ${p.stock}`;
+        if (prodFil === p.id) o.selected = true;
+        sel.appendChild(o);
+    });
+
+    // stock table
+    let prods = [...allProds];
+    if (filtro === 'bajo') prods = prods.filter(p => p.stock <= p.stock_minimo);
+    if (filtro === 'sin')  prods = prods.filter(p => p.stock === 0);
+    if (prodFil)           prods = prods.filter(p => p.id === prodFil);
+    prods.sort((a, b) => a.stock - b.stock);
+
+    const tbody = document.getElementById('tbodyStock');
+    if (prods.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">📦</div><p>No hay productos</p></div></td></tr>';
+    } else {
+        tbody.innerHTML = prods.map(p => {
+            const cat = cats.find(c => c.id === p.categoria_id)?.nombre || '-';
+            const pct = p.stock_minimo > 0 ? Math.min(100, (p.stock / (p.stock_minimo * 3)) * 100) : 100;
+            const cls = p.stock === 0 ? 'low' : (p.stock <= p.stock_minimo ? 'medium' : 'high');
+            const bdg = p.stock === 0 ? 'badge-danger' : (p.stock <= p.stock_minimo ? 'badge-warning' : 'badge-success');
+            const lbl = p.stock === 0 ? 'Sin stock' : (p.stock <= p.stock_minimo ? 'Stock bajo' : 'Normal');
+            return `<tr>
+                <td><div class="product-cell"><div class="product-thumb">👕</div><div>
+                    <div class="product-name">${p.nombre}</div>
+                    <div class="product-code">${p.codigo}${p.talla ? ' · ' + p.talla : ''}</div>
+                </div></div></td>
+                <td><span class="badge badge-purple">${cat}</span></td>
+                <td>Bs. ${fmtNum(p.costo, 2)}</td>
+                <td>Bs. ${fmtNum(p.precio, 2)}</td>
+                <td><div class="stock-bar">
+                    <div class="stock-progress"><div class="stock-fill ${cls}" style="width:${pct}%"></div></div>
+                    <strong>${p.stock}</strong>
+                </div></td>
+                <td>${p.stock_minimo}</td>
+                <td>Bs. ${fmtNum(p.stock * p.costo, 2)}</td>
+                <td><span class="badge ${bdg}">${lbl}</span></td>
+            </tr>`;
+        }).join('');
+    }
+
+    filterTable('searchStock', 'tablaStock');
+
+    // hints
+    const selTipo = document.getElementById('selTipo');
+    function updateHints() {
+        const tipo = selTipo.value;
+        const opt  = sel.options[sel.selectedIndex];
+        const stock = opt ? parseInt(opt.dataset.stock || 0) : 0;
+        const lblCant  = document.getElementById('lblCant');
+        const hintCant = document.getElementById('hintCant');
+        if (tipo === 'entrada') { lblCant.innerHTML = 'Cantidad a ingresar <span style="color:red">*</span>'; hintCant.textContent = 'Unidades que entran al stock'; }
+        else if (tipo === 'salida') { lblCant.innerHTML = 'Cantidad a retirar <span style="color:red">*</span>'; hintCant.textContent = 'Stock actual: ' + stock + ' unidades'; }
+        else { lblCant.innerHTML = 'Nuevo stock total <span style="color:red">*</span>'; hintCant.textContent = 'Stock actual: ' + stock + ' - ingresa el nuevo total'; }
+    }
+    selTipo.addEventListener('change', updateHints);
+    sel.addEventListener('change', updateHints);
+    updateHints();
+
+    // register movement
+    document.getElementById('btnRegistrar').addEventListener('click', function () {
+        const productoId = parseInt(sel.value);
+        const tipo       = selTipo.value;
+        const cantidad   = parseInt(document.getElementById('inpCant').value);
+        const motivo     = document.getElementById('inpMotivo').value.trim();
+        if (!productoId || !cantidad || cantidad < 1) { showToast('Completa todos los campos requeridos', 'error'); return; }
+        const ok = registrarMovimiento({ producto_id: productoId, tipo, cantidad, motivo });
+        if (ok) { showToast(tipo === 'entrada' ? 'Entrada registrada' : tipo === 'salida' ? 'Salida registrada' : 'Ajuste realizado', 'success'); setTimeout(() => location.reload(), 600); }
+        else { showToast('Error al registrar el movimiento', 'error'); }
+    });
+})();
+</script>
+</body>
+</html>
