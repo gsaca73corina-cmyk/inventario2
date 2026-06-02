@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Categorías - ModaStock</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/app.js"></script>
+<script src="assets/layout.js"></script>
+<script>renderLayout('Categorías', 'Gestión de categorías', 'categorias');</script>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modalCat">
+    <div class="modal">
+        <div class="modal-header">
+            <span class="modal-title" id="modalCatTitulo">Nueva categoría</span>
+            <button type="button" class="modal-close" onclick="closeModal('modalCat')">✕</button>
+        </div>
+        <form onsubmit="submitCategoria(event)">
+            <div class="modal-body">
+                <input type="hidden" id="catId">
+                <div class="form-group">
+                    <label class="form-label">Nombre <span>*</span></label>
+                    <input type="text" id="catNombre" class="form-control" required placeholder="Ej: Camisetas">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modalCat')">Cancelar</button>
+                <button type="submit" class="btn btn-primary">💾 Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function nuevaCategoria() {
+    document.getElementById('catId').value = '';
+    document.getElementById('catNombre').value = '';
+    document.getElementById('modalCatTitulo').textContent = 'Nueva categoría';
+    openModal('modalCat');
+}
+
+function editarCategoria(id) {
+    const c = getCategorias().find(x => x.id === id);
+    if (!c) return;
+    document.getElementById('catId').value      = c.id;
+    document.getElementById('catNombre').value  = c.nombre;
+    document.getElementById('modalCatTitulo').textContent = 'Editar categoría';
+    openModal('modalCat');
+}
+
+function submitCategoria(e) {
+    e.preventDefault();
+    const id     = parseInt(document.getElementById('catId').value) || 0;
+    const nombre = document.getElementById('catNombre').value.trim();
+    if (!nombre) return;
+    saveCategoria({ id: id || undefined, nombre });
+    showToast(id ? 'Categoría actualizada ✓' : 'Categoría creada ✓', 'success');
+    closeModal('modalCat');
+    renderTabla();
+}
+
+function renderTabla() {
+    const cats  = getCategorias();
+    const prods = getProductos();
+    const tbody = document.querySelector('#tablaCats tbody');
+    if (!cats.length) {
+        tbody.innerHTML = '<tr><td colspan="4"><div class="empty-state"><div class="empty-icon">🏷</div><p>No hay categorías</p></div></td></tr>';
+        return;
+    }
+    tbody.innerHTML = cats.map(c => {
+        const count = prods.filter(p => p.categoria_id === c.id).length;
+        return `<tr>
+            <td data-label="ID"><span class="badge badge-info">#${c.id}</span></td>
+            <td data-label="Nombre"><strong>${c.nombre}</strong></td>
+            <td data-label="Productos"><span class="badge badge-purple">${count} producto${count !== 1 ? 's' : ''}</span></td>
+            <td data-label="Acciones">
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-sm btn-outline" onclick="editarCategoria(${c.id})">✏ Editar</button>
+                    <button type="button" class="btn btn-sm btn-danger"  onclick="confirmDeleteCategoria(${c.id},'${c.nombre.replace(/'/g,"\\'")}')">🗑 Borrar</button>
+                </div>
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+document.querySelector('.content').insertAdjacentHTML('beforeend', `
+<div class="card">
+    <div class="card-header">
+        <span class="card-title">🏷 Categorías</span>
+        <button type="button" class="btn btn-primary" onclick="nuevaCategoria()">➕ Nueva categoría</button>
+    </div>
+    <div class="table-wrapper">
+        <table id="tablaCats" class="table-responsive-cards">
+            <thead><tr><th>ID</th><th>Nombre</th><th>Productos</th><th>Acciones</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+`);
+
+renderTabla();
+</script>
+</body>
+</html>

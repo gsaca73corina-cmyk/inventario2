@@ -8,172 +8,93 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
 <body>
+<script src="assets/app.js"></script>
 <script src="assets/layout.js"></script>
 <script>renderLayout('Dashboard', 'Resumen general del inventario', 'index');</script>
 
-<script src="assets/app.js"></script>
 <script>
 (function () {
     const prods = getProductos();
     const movs  = getMovimientos();
     const cats  = getCategorias();
 
-    const totalProd   = prods.length;
-    const totalStock  = prods.reduce((s, p) => s + p.stock, 0);
-    const valorCosto  = prods.reduce((s, p) => s + p.stock * p.costo, 0);
-    const valorVenta  = prods.reduce((s, p) => s + p.stock * p.precio, 0);
-    const ganancia    = valorVenta - valorCosto;
-    const margen      = valorCosto > 0 ? (ganancia / valorCosto * 100) : 0;
-    const stockBajo   = prods.filter(p => p.stock <= p.stock_minimo).length;
-    const sinStock    = prods.filter(p => p.stock === 0).length;
+    const totalStock = prods.reduce((s,p)=>s+p.stock,0);
+    const valorCosto = prods.reduce((s,p)=>s+p.stock*p.costo,0);
+    const valorVenta = prods.reduce((s,p)=>s+p.stock*p.precio,0);
+    const ganancia   = valorVenta - valorCosto;
+    const margen     = valorCosto > 0 ? (ganancia/valorCosto*100) : 0;
+    const stockBajo  = prods.filter(p=>p.stock<=p.stock_minimo).length;
+    const sinStock   = prods.filter(p=>p.stock===0).length;
 
-    const content = document.querySelector('.content');
-
-    // Stats
-    content.insertAdjacentHTML('beforeend', `
+    const c = document.querySelector('.content');
+    c.insertAdjacentHTML('beforeend', `
     <div class="stats-grid">
-        <div class="stat-card">
-            <div class="stat-icon purple">👕</div>
-            <div class="stat-info">
-                <div class="stat-value">${fmtNum(totalProd)}</div>
-                <div class="stat-label">Productos activos</div>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon blue">📦</div>
-            <div class="stat-info">
-                <div class="stat-value">${fmtNum(totalStock)}</div>
-                <div class="stat-label">Unidades en stock</div>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon green">💰</div>
-            <div class="stat-info">
-                <div class="stat-value">Bs. ${fmtNum(valorVenta)}</div>
-                <div class="stat-label">Valor de venta</div>
-                <div class="stat-change up">Costo: Bs. ${fmtNum(valorCosto)}</div>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon ${ganancia >= 0 ? 'green' : 'red'}">📈</div>
-            <div class="stat-info">
-                <div class="stat-value">Bs. ${fmtNum(ganancia)}</div>
-                <div class="stat-label">Ganancia potencial</div>
-                <div class="stat-change ${margen >= 0 ? 'up' : 'down'}">Margen: ${fmtNum(margen, 1)}%</div>
-            </div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-icon ${stockBajo > 0 ? 'orange' : 'green'}">⚠</div>
-            <div class="stat-info">
-                <div class="stat-value">${stockBajo}</div>
-                <div class="stat-label">Stock bajo</div>
-                <div class="stat-change down">${sinStock} sin stock</div>
-            </div>
-        </div>
+        <div class="stat-card"><div class="stat-icon purple">👕</div><div class="stat-info"><div class="stat-value">${prods.length}</div><div class="stat-label">Productos activos</div></div></div>
+        <div class="stat-card"><div class="stat-icon blue">📦</div><div class="stat-info"><div class="stat-value">${fmtNum(totalStock)}</div><div class="stat-label">Unidades en stock</div></div></div>
+        <div class="stat-card"><div class="stat-icon green">💰</div><div class="stat-info"><div class="stat-value">Bs. ${fmtNum(valorVenta)}</div><div class="stat-label">Valor de venta</div><div class="stat-change up">Costo: Bs. ${fmtNum(valorCosto)}</div></div></div>
+        <div class="stat-card"><div class="stat-icon ${ganancia>=0?'green':'red'}">📈</div><div class="stat-info"><div class="stat-value">Bs. ${fmtNum(ganancia)}</div><div class="stat-label">Ganancia potencial</div><div class="stat-change ${margen>=0?'up':'down'}">Margen: ${fmtNum(margen,1)}%</div></div></div>
+        <div class="stat-card"><div class="stat-icon ${stockBajo>0?'orange':'green'}">⚠</div><div class="stat-info"><div class="stat-value">${stockBajo}</div><div class="stat-label">Stock bajo</div><div class="stat-change down">${sinStock} sin stock</div></div></div>
     </div>
-
     <div class="grid-2" style="margin-bottom:20px">
-        <div class="card">
-            <div class="card-header"><span class="card-title">📊 Movimientos últimos 7 días</span></div>
-            <div class="card-body"><div class="chart-container"><canvas id="chartMov"></canvas></div></div>
-        </div>
-        <div class="card">
-            <div class="card-header"><span class="card-title">🏷 Stock por categoría</span></div>
-            <div class="card-body"><div class="chart-container"><canvas id="chartCat"></canvas></div></div>
-        </div>
+        <div class="card"><div class="card-header"><span class="card-title">📊 Movimientos últimos 7 días</span></div><div class="card-body"><div class="chart-container"><canvas id="chartMov"></canvas></div></div></div>
+        <div class="card"><div class="card-header"><span class="card-title">🏷 Stock por categoría</span></div><div class="card-body"><div class="chart-container"><canvas id="chartCat"></canvas></div></div></div>
     </div>
-
     <div class="grid-2">
-        <div class="card" id="cardStockBajo"></div>
-        <div class="card" id="cardUltMovs"></div>
-    </div>
-    `);
+        <div class="card" id="cardSB"></div>
+        <div class="card" id="cardUM"></div>
+    </div>`);
 
-    // Stock bajo card
-    const stockBajoList = prods.filter(p => p.stock <= p.stock_minimo).slice(0, 8);
-    const cardSB = document.getElementById('cardStockBajo');
-    cardSB.innerHTML = `
-        <div class="card-header">
-            <span class="card-title">⚠ Stock bajo</span>
-            <a href="inventario.html?filtro=bajo" class="btn btn-sm btn-outline">Ver todos</a>
-        </div>` +
-        (stockBajoList.length === 0
+    // card stock bajo
+    const sbList = prods.filter(p=>p.stock<=p.stock_minimo).slice(0,8);
+    document.getElementById('cardSB').innerHTML =
+        `<div class="card-header"><span class="card-title">⚠ Stock bajo</span><a href="inventario.html?filtro=bajo" class="btn btn-sm btn-outline">Ver todos</a></div>` +
+        (sbList.length===0
             ? '<div class="empty-state"><div class="empty-icon">✅</div><p>Todo el stock está en orden</p></div>'
             : `<div class="table-wrapper"><table><thead><tr><th>Producto</th><th>Stock</th><th>Mínimo</th><th>Estado</th></tr></thead><tbody>
-            ${stockBajoList.map(p => `<tr>
-                <td><div class="product-cell"><div class="product-thumb">👕</div><div>
-                    <div class="product-name">${p.nombre}</div>
-                    <div class="product-code">${p.codigo}</div>
-                </div></div></td>
-                <td><strong>${p.stock}</strong></td>
-                <td>${p.stock_minimo}</td>
-                <td><span class="badge ${p.stock === 0 ? 'badge-danger' : 'badge-warning'}">${p.stock === 0 ? 'Sin stock' : 'Stock bajo'}</span></td>
-            </tr>`).join('')}
-            </tbody></table></div>`);
+            ${sbList.map(p=>`<tr>
+                <td><div class="product-cell"><div class="product-thumb">👕</div><div><div class="product-name">${p.nombre}</div><div class="product-code">${p.codigo}</div></div></div></td>
+                <td><strong>${p.stock}</strong></td><td>${p.stock_minimo}</td>
+                <td><span class="badge ${p.stock===0?'badge-danger':'badge-warning'}">${p.stock===0?'Sin stock':'Stock bajo'}</span></td>
+            </tr>`).join('')}</tbody></table></div>`);
 
-    // Últimos movimientos card
-    const ultMovs = movs.slice(0, 8);
-    const bc = { entrada: 'badge-success', salida: 'badge-danger', ajuste: 'badge-info' };
-    const ic = { entrada: '⬆', salida: '⬇', ajuste: '🔧' };
-    const cardUM = document.getElementById('cardUltMovs');
-    cardUM.innerHTML = `
-        <div class="card-header">
-            <span class="card-title">🔄 Últimos movimientos</span>
-            <a href="movimientos.html" class="btn btn-sm btn-outline">Ver todos</a>
-        </div>` +
-        (ultMovs.length === 0
+    // card últimos movimientos
+    const bc={entrada:'badge-success',salida:'badge-danger',ajuste:'badge-info'};
+    const ic={entrada:'⬆',salida:'⬇',ajuste:'🔧'};
+    const ultMovs = movs.slice(0,8);
+    document.getElementById('cardUM').innerHTML =
+        `<div class="card-header"><span class="card-title">🔄 Últimos movimientos</span><a href="movimientos.html" class="btn btn-sm btn-outline">Ver todos</a></div>` +
+        (ultMovs.length===0
             ? '<div class="empty-state"><div class="empty-icon">📋</div><p>No hay movimientos</p></div>'
             : `<div class="table-wrapper"><table><thead><tr><th>Producto</th><th>Tipo</th><th>Cant.</th><th>Fecha</th></tr></thead><tbody>
-            ${ultMovs.map(m => {
-                const p = prods.find(x => x.id === m.producto_id) || {};
-                return `<tr>
-                    <td><div class="product-name">${p.nombre || '—'}</div><div class="product-code">${p.codigo || ''}</div></td>
-                    <td><span class="badge ${bc[m.tipo]}">${ic[m.tipo]} ${m.tipo.charAt(0).toUpperCase() + m.tipo.slice(1)}</span></td>
-                    <td><strong>${m.tipo === 'salida' ? '-' : '+'}${m.cantidad}</strong></td>
-                    <td style="font-size:0.78rem;color:var(--gray)">${fmtDate(m.created_at)}</td>
-                </tr>`;
-            }).join('')}
-            </tbody></table></div>`);
+            ${ultMovs.map(m=>{const p=prods.find(x=>x.id===m.producto_id)||{};return`<tr>
+                <td><div class="product-name">${p.nombre||'—'}</div><div class="product-code">${p.codigo||''}</div></td>
+                <td><span class="badge ${bc[m.tipo]}">${ic[m.tipo]} ${m.tipo.charAt(0).toUpperCase()+m.tipo.slice(1)}</span></td>
+                <td><strong>${m.tipo==='salida'?'-':'+'}${m.cantidad}</strong></td>
+                <td style="font-size:0.78rem;color:var(--gray)">${fmtDate(m.created_at)}</td>
+            </tr>`;}).join('')}</tbody></table></div>`);
 
-    // Charts
+    // charts
     Chart.defaults.font.family = 'Segoe UI, system-ui, sans-serif';
     Chart.defaults.color = '#6B7280';
 
-    // Movimientos 7 días
-    const days = [];
-    const entradas7 = [], salidas7 = [];
-    for (let i = 6; i >= 0; i--) {
-        const d = new Date(); d.setDate(d.getDate() - i);
-        const label = d.toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit' });
-        const ds = d.toISOString().split('T')[0];
-        days.push(label);
-        const dayMovs = movs.filter(m => m.created_at.startsWith(ds));
-        entradas7.push(dayMovs.filter(m => m.tipo === 'entrada').reduce((s, m) => s + m.cantidad, 0));
-        salidas7.push(dayMovs.filter(m => m.tipo === 'salida').reduce((s, m) => s + m.cantidad, 0));
+    const days=[],ent7=[],sal7=[];
+    for (let i=6;i>=0;i--) {
+        const d=new Date(); d.setDate(d.getDate()-i);
+        const ds=d.toISOString().split('T')[0];
+        days.push(d.toLocaleDateString('es-BO',{day:'2-digit',month:'2-digit'}));
+        const dm=movs.filter(m=>m.created_at.startsWith(ds));
+        ent7.push(dm.filter(m=>m.tipo==='entrada').reduce((s,m)=>s+m.cantidad,0));
+        sal7.push(dm.filter(m=>m.tipo==='salida').reduce((s,m)=>s+m.cantidad,0));
     }
-    new Chart(document.getElementById('chartMov'), {
-        type: 'bar',
-        data: {
-            labels: days,
-            datasets: [
-                { label: 'Entradas', data: entradas7, backgroundColor: 'rgba(16,185,129,0.7)', borderRadius: 6 },
-                { label: 'Salidas',  data: salidas7,  backgroundColor: 'rgba(239,68,68,0.7)',  borderRadius: 6 }
-            ]
-        },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true, grid: { color: '#F3F4F6' } }, x: { grid: { display: false } } } }
-    });
+    new Chart(document.getElementById('chartMov'),{type:'bar',data:{labels:days,datasets:[
+        {label:'Entradas',data:ent7,backgroundColor:'rgba(16,185,129,0.7)',borderRadius:6},
+        {label:'Salidas', data:sal7,backgroundColor:'rgba(239,68,68,0.7)', borderRadius:6}
+    ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}},scales:{y:{beginAtZero:true,grid:{color:'#F3F4F6'}},x:{grid:{display:false}}}}});
 
-    // Stock por categoría
-    const labCat = cats.map(c => c.nombre);
-    const dataCat = cats.map(c => prods.filter(p => p.categoria_id === c.id).reduce((s, p) => s + p.stock, 0));
-    new Chart(document.getElementById('chartCat'), {
-        type: 'doughnut',
-        data: {
-            labels: labCat,
-            datasets: [{ data: dataCat, backgroundColor: ['#6C3FC5', '#F472B6', '#10B981', '#F59E0B', '#3B82F6'], borderWidth: 0, hoverOffset: 8 }]
-        },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, cutout: '65%' }
-    });
+    new Chart(document.getElementById('chartCat'),{type:'doughnut',data:{
+        labels:cats.map(c=>c.nombre),
+        datasets:[{data:cats.map(c=>prods.filter(p=>p.categoria_id===c.id).reduce((s,p)=>s+p.stock,0)),backgroundColor:['#6C3FC5','#F472B6','#10B981','#F59E0B','#3B82F6'],borderWidth:0,hoverOffset:8}]
+    },options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},cutout:'65%'}});
 })();
 </script>
 </body>
